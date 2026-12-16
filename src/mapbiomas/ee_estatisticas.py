@@ -75,6 +75,13 @@ def inicializa(projeto=None):
             "Defina EE_PROJECT com o projeto do Google Cloud que tem o Earth Engine habilitado "
             "(e rode `earthengine authenticate` uma vez), ou ponha a planilha do MapBiomas em data/mapbiomas/brutos/."
         )
+    if projeto.isdigit():
+        # o Earth Engine aceita o número para cobrar a cota, mas não num caminho de asset
+        # (projects/<número>/assets/... vira um caminho legado e a exportação falha)
+        raise RuntimeError(
+            f"EE_PROJECT={projeto} é o número do projeto; use o ID (coluna PROJECT_ID de `gcloud projects list`, "
+            "ex.: meu-projeto-123), que é onde os resultados temporários são gravados."
+        )
     if not ee.data.is_initialized():
         ee.Initialize(project=projeto)
     _projeto = projeto
