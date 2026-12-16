@@ -37,10 +37,12 @@ validated for citrus.
    the aggregated class, not of the isolated crop.
 3. Note the numeric class code (e.g. 39 for soybeans, 46 for coffee, 20 for
    sugarcane, 47 for citrus).
-4. The MapBiomas raw file (`MAPBIOMAS_BRAZIL-COL.11-BIOME_STATE_MUNICIPALITY.xlsx`,
-   downloaded from [brasil.mapbiomas.org/downloads/estatisticas](https://brasil.mapbiomas.org/downloads/estatisticas/))
-   already covers **every** class — the same raw file works for any crop, no
-   need to download it again per crop. Save it at `data/mapbiomas/brutos/`.
+4. Nothing to download: stage 01 computes the class area per municipality on
+   Google Earth Engine (needs `EE_PROJECT` and `earthengine authenticate`
+   once; see the README), cached per class in `data/mapbiomas/brutos/ee/`.
+   If you have the official statistics spreadsheet
+   (`MAPBIOMAS_BRAZIL-COL.11-BIOME_STATE_MUNICIPALITY.xlsx`, covers every
+   class), putting it in `data/mapbiomas/brutos/` makes stage 01 use it instead.
 
 ## 3. Register the crop in `config/culturas.yaml`
 
@@ -79,7 +81,7 @@ python src/ibge/04_mapa_evolucao_historica.py soja
 python src/ibge/05_mapa_divergencia_regional.py soja
 python src/ibge/06_relatorio_faixas.py soja
 
-python src/mapbiomas/01_extrair_classe.py soja     # needs the MapBiomas spreadsheet in data/mapbiomas/brutos/
+python src/mapbiomas/01_extrair_classe.py soja     # Earth Engine (EE_PROJECT), or the spreadsheet if present
 python src/mapbiomas/02_gerar_geojson.py soja
 python src/mapbiomas/03_mapa_evolucao_historica.py soja
 python src/mapbiomas/04_mapa_divergencia.py soja

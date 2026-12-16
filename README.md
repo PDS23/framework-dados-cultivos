@@ -25,7 +25,7 @@ other crops are a few lines in `config/culturas.yaml`.
 
 ```
 SIDRA API ──► PostGIS (tabular.*) ──► CSV export ──► maps & range reports
-MapBiomas xlsx (manual, for now) ──► CSV ──► maps & range reports
+MapBiomas on Earth Engine ──► CSV ──► maps & range reports
 ```
 
 Everything lands in a PostGIS database whose layout follows one convention
@@ -90,17 +90,45 @@ crop comes from `config/culturas.yaml`.
 For maps, reports and spatial queries you also need geometry:
 
 ```bash
-# 3. IBGE meshes extracted into data/geo/ (Geociências > Malhas territoriais):
-#      malha_municipios_brasil.shp   (municipalities)    BR_UF_2025.shp   (states)
-python db/01_popular_dimensoes.py                  # same command, no flag: adds the geometry
+# 3. Geometry - no manual download either
+python db/01_popular_dimensoes.py                  # same command, no flag: downloads the IBGE meshes and adds the geometry
 python executar_pipeline.py laranja --so-ibge      # SIDRA -> PostGIS -> maps/reports
 python executar_pipeline.py laranja                # same, plus MapBiomas
 ```
 
-The MapBiomas stages still need the municipal statistics spreadsheet at
-`data/mapbiomas/brutos/MAPBIOMAS_BRAZIL-COL.11-BIOME_STATE_MUNICIPALITY.xlsx`
-(from [brasil.mapbiomas.org/downloads/estatisticas](https://brasil.mapbiomas.org/downloads/estatisticas/));
-automating it is next. Connection settings come from `PGPASSWORD` (required)
+The first time, step 3 downloads the latest municipal and state meshes from
+IBGE's geoftp (~250 MB, kept in `data/geo/brutos/` with a manifest of URL, date
+and SHA-256) and extracts them into `data/geo/`. Later runs only download again
+when IBGE publishes a newer mesh; `--ano-malha 2025` pins the year, and
+`python src/comum/malhas_ibge.py` downloads without touching the database. A
+mesh you put in `data/geo/` by hand is used as is. The automation comes from
+[datawarehouse_dados_brasil_geo](https://github.com/PDS23/datawarehouse_dados_brasil_geo).
+
+The MapBiomas stages need no download either: the class area per municipality
+and year is computed on **Google Earth Engine**, from the Collection 11
+land-cover (MapBiomas' public asset) and the IBGE mesh above
+(`src/mapbiomas/ee_estatisticas.py`). It needs, once, a Google Cloud project
+with Earth Engine enabled:
+
+```bash
+earthengine authenticate                           # once, on your machine
+export EE_PROJECT=project-id                       # the ID (e.g. my-project-123), not the number; PowerShell: $env:EE_PROJECT = "..."
+python executar_pipeline.py laranja --so-mapbiomas
+```
+
+The computation runs as Earth Engine batch tasks (one per batch of
+municipalities, written to temporary assets in your project and deleted at the
+end). All of Brazil takes about 30 minutes on a non-commercial account, which
+runs about 3 tasks at a time; it is a one-off cost per class. For a quick test,
+limit it to a few states: `python src/mapbiomas/ee_estatisticas.py 47 --ufs SP`
+(1 to 2 minutes). The result is cached in `data/mapbiomas/brutos/ee/`; if the process dies, running
+again reuses the finished batches. If the official statistics spreadsheet is at
+`data/mapbiomas/brutos/MAPBIOMAS_BRAZIL-COL.11-BIOME_STATE_MUNICIPALITY.xlsx`,
+it is used instead of Earth Engine. Figures may differ slightly from it (newer
+municipal mesh, each pixel assigned to the municipality containing its
+centre); the per-municipality trend is the same.
+
+Connection settings come from `PGPASSWORD` (required)
 and optionally `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`. If port 5432 is
 taken, set `PG_HOST_PORT` for `docker compose` and `PGPORT` for the scripts.
 

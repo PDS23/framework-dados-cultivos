@@ -8,3 +8,4 @@ requests>=2.31
 SQLAlchemy>=2.0
 psycopg2-binary>=2.9
 GeoAlchemy2>=0.14
+earthengine-api>=1.0

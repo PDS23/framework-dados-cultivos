@@ -27,7 +27,7 @@ cultura são algumas linhas em `config/culturas.yaml`.
 
 ```
 API do SIDRA ──► PostGIS (tabular.*) ──► export CSV ──► mapas e relatórios de faixas
-xlsx do MapBiomas (manual, por enquanto) ──► CSV ──► mapas e relatórios de faixas
+MapBiomas no Earth Engine ──► CSV ──► mapas e relatórios de faixas
 ```
 
 Tudo cai num banco PostGIS com um padrão único (`db/schema.sql`): `dim` (fontes,
@@ -92,17 +92,45 @@ vem de `config/culturas.yaml`.
 Para mapas, relatórios e consultas espaciais é preciso também a geometria:
 
 ```bash
-# 3. Malhas do IBGE extraídas em data/geo/ (Geociências > Malhas territoriais):
-#      malha_municipios_brasil.shp   (municípios)    BR_UF_2025.shp   (UFs)
-python db/01_popular_dimensoes.py                  # o mesmo comando, sem a flag: adiciona a geometria
+# 3. Geometria - também sem download manual
+python db/01_popular_dimensoes.py                  # o mesmo comando, sem a flag: baixa as malhas do IBGE e adiciona a geometria
 python executar_pipeline.py laranja --so-ibge      # SIDRA -> PostGIS -> mapas/relatórios
 python executar_pipeline.py laranja                # idem, mais o MapBiomas
 ```
 
-Os estágios do MapBiomas ainda precisam da planilha de estatísticas municipais em
-`data/mapbiomas/brutos/MAPBIOMAS_BRAZIL-COL.11-BIOME_STATE_MUNICIPALITY.xlsx`
-(de [brasil.mapbiomas.org/downloads/estatisticas](https://brasil.mapbiomas.org/downloads/estatisticas/));
-automatizar isso é o próximo passo. A conexão vem de `PGPASSWORD` (obrigatória)
+Na primeira vez, o passo 3 baixa do geoftp do IBGE as malhas de municípios e
+UFs do ano mais recente (~250 MB, em `data/geo/brutos/`, com manifesto de URL,
+data e SHA-256) e as extrai em `data/geo/`. Das outras vezes, só baixa de novo
+se o IBGE publicar uma malha mais nova; `--ano-malha 2025` fixa o ano, e
+`python src/comum/malhas_ibge.py` baixa sem tocar no banco. Uma malha posta à
+mão em `data/geo/` é usada como está. A automação veio do
+[datawarehouse_dados_brasil_geo](https://github.com/PDS23/datawarehouse_dados_brasil_geo).
+
+Os estágios do MapBiomas também dispensam download: a área da classe por
+município e por ano é calculada no **Google Earth Engine**, a partir da
+cobertura da Coleção 11 (asset público do MapBiomas) e da malha do IBGE acima
+(`src/mapbiomas/ee_estatisticas.py`). Precisa, uma vez, de um projeto do Google
+Cloud com o Earth Engine habilitado:
+
+```bash
+earthengine authenticate                           # uma vez, no seu computador
+export EE_PROJECT=id-do-projeto                    # o ID (ex.: meu-projeto-123), não o número; PowerShell: $env:EE_PROJECT = "..."
+python executar_pipeline.py laranja --so-mapbiomas
+```
+
+O cálculo roda em lote no Earth Engine (uma tarefa por lote de municípios,
+gravada em assets temporários do seu projeto, que são apagados no fim). O Brasil
+inteiro leva uns 30 minutos numa conta não comercial, que roda cerca de 3 tarefas
+por vez; é custo único por classe. Para um teste rápido, limite a alguns estados:
+`python src/mapbiomas/ee_estatisticas.py 47 --ufs SP` (1 a 2 minutos). O resultado fica
+em cache em `data/mapbiomas/brutos/ee/`; se o processo cair, rodar de novo
+reaproveita os lotes prontos. Se a planilha oficial de estatísticas estiver em
+`data/mapbiomas/brutos/MAPBIOMAS_BRAZIL-COL.11-BIOME_STATE_MUNICIPALITY.xlsx`,
+ela é usada no lugar do Earth Engine. Os números podem diferir um pouco dela
+(malha municipal mais recente, cada pixel atribuído ao município do seu
+centro); a tendência por município é a mesma.
+
+A conexão vem de `PGPASSWORD` (obrigatória)
 e, opcionalmente, `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`. Se a porta 5432
 estiver ocupada, use `PG_HOST_PORT` no `docker compose` e `PGPORT` nos scripts.
 

@@ -23,6 +23,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "src", "comum"))
+import malhas_ibge  # noqa: E402
 from config import DATA  # noqa: E402
 
 MALHA_SIMPLIFICADA = DATA / "geo" / "municipios_brasil_simplificado.geojson"
@@ -35,7 +36,7 @@ def junta_e_gera(csv_path, saida_base):
 
     malha_path = MALHA_SIMPLIFICADA if MALHA_SIMPLIFICADA.exists() else MALHA_COMPLETA
     if not malha_path.exists():
-        raise FileNotFoundError(f"Malha municipal não encontrada ({MALHA_SIMPLIFICADA} nem {MALHA_COMPLETA}).")
+        malhas_ibge.garante_malhas()  # baixa do IBGE na primeira vez
     malha = gpd.read_file(malha_path)
     col_codigo_malha = "CD_MUN" if "CD_MUN" in malha.columns else "Codigo"
     malha[col_codigo_malha] = malha[col_codigo_malha].astype(str).str.zfill(7)

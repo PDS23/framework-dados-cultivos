@@ -3,10 +3,9 @@
 Estágio 3/6 do pipeline IBGE.
 
 Parte A (roda 1x só, compartilhada entre todas as culturas): lê a malha
-municipal do IBGE (shapefile em data/geo/malha_municipios_brasil.shp —
-baixe em https://www.ibge.gov.br/geociencias/organizacao-do-territorio/
-malhas-territoriais/15774-malhas.html, nível Município, e extraia o .shp
-aqui) e gera uma versão simplificada e reprojetada (WGS84), bem mais leve
+municipal do IBGE (data/geo/malha_municipios_brasil.shp, baixada sozinha do
+geoftp do IBGE por src/comum/malhas_ibge.py se ainda não existir) e gera
+uma versão simplificada e reprojetada (WGS84), bem mais leve
 para desenhar mapas: data/geo/municipios_brasil_simplificado.geojson.
 
 Parte B (por cultura): junta cada CSV de data/ibge/processado/<cultura>/ com
@@ -24,6 +23,7 @@ import geopandas as gpd
 import pandas as pd
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "comum"))
+import malhas_ibge  # noqa: E402
 from config import paths_ibge  # noqa: E402
 
 TOLERANCIA_SIMPLIFICACAO_GRAUS = 0.005  # ~500m; suficiente para mapas nacionais, bem mais leve que a malha original
@@ -35,10 +35,7 @@ def garante_malha_simplificada(paths):
         return destino
     origem = paths["malha_bruta"]
     if not origem.exists():
-        raise FileNotFoundError(
-            f"Malha municipal não encontrada em {origem}. Baixe o shapefile de municípios do IBGE "
-            f"(nível Brasil) e extraia-o nesse caminho antes de rodar este estágio."
-        )
+        malhas_ibge.garante_malhas()
     print("Gerando malha simplificada (roda só 1 vez, compartilhada por todas as culturas)...")
     gdf = gpd.read_file(origem)
     gdf = gdf.to_crs(epsg=4326)

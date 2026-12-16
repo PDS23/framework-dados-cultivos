@@ -5,14 +5,16 @@ classe de cobertura/uso da terra (código em config/culturas.yaml ->
 mapbiomas_classe_codigo) por município, a partir do arquivo bruto de
 Coleção do MapBiomas (cobertura e uso da terra, biomas/estados/municípios).
 
-Entrada: data/mapbiomas/brutos/MAPBIOMAS_BRAZIL-COL.11-BIOME_STATE_MUNICIPALITY.xlsx
-(baixe em https://brasil.mapbiomas.org/downloads/estatisticas/, Coleção 11,
-planilha "biome, state, municipality"), aba COVERAGE_11, formato longo (1 linha por município x
-classe), colunas y<ano>... em hectares.
-
-Um município pode aparecer em mais de uma linha quando seu território cruza
-mais de um bioma — nesse caso a área da classe vem dividida por bioma e é
-SOMADA por município antes de exportar.
+Entrada, uma de duas:
+- Padrão, sem nada para baixar: a área é calculada no Google Earth Engine a
+  partir da cobertura da Coleção 11 e da malha do IBGE (src/mapbiomas/ee_estatisticas.py;
+  precisa de EE_PROJECT e de `earthengine authenticate` uma vez). O resultado
+  fica em cache em data/mapbiomas/brutos/ee/.
+- Se existir data/mapbiomas/brutos/MAPBIOMAS_BRAZIL-COL.11-BIOME_STATE_MUNICIPALITY.xlsx
+  (planilha "biome, state, municipality" de https://brasil.mapbiomas.org/downloads/estatisticas/),
+  ela é usada no lugar do Earth Engine: aba COVERAGE_11, formato longo (1 linha por
+  município x classe), colunas y<ano>... em hectares. Um município aparece em
+  mais de uma linha quando cruza mais de um bioma; a área é SOMADA por município.
 
 Saída: data/mapbiomas/processado/<cultura>.csv (Codigo, Nome, Estado,
 Teve_Prod, <ano1>...<anoN>).
@@ -23,6 +25,8 @@ import sys
 import os
 import openpyxl
 import pandas as pd
+
+sys.path.insert(0, os.path.dirname(__file__))
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "comum"))
 from config import paths_mapbiomas, cultura as get_cultura  # noqa: E402
@@ -41,11 +45,22 @@ def extrai(cultura_slug):
         )
     paths = paths_mapbiomas(cultura_slug)
     xlsx_path = paths["bruto_xlsx"]
-    if not xlsx_path.exists():
-        raise FileNotFoundError(f"{xlsx_path} não encontrado — baixe o arquivo bruto do MapBiomas primeiro.")
-
     anos = [str(a) for a in range(ANO_INICIO_COLECAO_11, ANO_FIM + 1)]
 
+    if xlsx_path.exists():
+        df = _le_planilha(cultura_slug, xlsx_path, classe_codigo, anos)
+    else:
+        import ee_estatisticas
+        print(f"[{cultura_slug}] Sem a planilha do MapBiomas: calculando a classe {classe_codigo} no Earth Engine...")
+        df = ee_estatisticas.calcula(classe_codigo)
+        faltam = [a for a in anos if a not in df.columns]
+        if faltam:
+            raise ValueError(f"O asset do Earth Engine não tem os anos {faltam}.")
+        df = df[["Codigo", "Nome", "Estado"] + anos]
+    _salva(cultura_slug, df, anos, paths)
+
+
+def _le_planilha(cultura_slug, xlsx_path, classe_codigo, anos):
     print(f"[{cultura_slug}] Lendo {xlsx_path} (aba COVERAGE_11, classe {classe_codigo})...")
     wb = openpyxl.load_workbook(xlsx_path, read_only=True)
     ws = wb["COVERAGE_11"]
@@ -70,10 +85,13 @@ def extrai(cultura_slug):
         raise ValueError(f"Nenhum registro da classe {classe_codigo} encontrado — confira o código no bruto.")
 
     df = pd.DataFrame(registros)
-    n_antes = df["Codigo"].nunique()
+    n_linhas = len(df)
     df = df.groupby(["Codigo", "Nome", "Estado"], as_index=False)[anos].sum()
-    print(f"[{cultura_slug}] Municípios (código único): {len(df)} (agrupados de {n_antes} linhas município×bioma)")
+    print(f"[{cultura_slug}] Municípios (código único): {len(df)} (agrupados de {n_linhas} linhas município×bioma)")
+    return df
 
+
+def _salva(cultura_slug, df, anos, paths):
     df["Teve_Prod"] = (df[anos] > 0).any(axis=1).astype(int)
     df = df[["Codigo", "Nome", "Estado", "Teve_Prod"] + anos].sort_values("Codigo").reset_index(drop=True)
 
