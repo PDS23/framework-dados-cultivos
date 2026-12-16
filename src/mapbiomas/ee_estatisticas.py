@@ -34,6 +34,10 @@ de cada pixel vai inteira para o município do seu centro). A tendência por mun
 
 Uso direto (o estágio 01 já chama isto quando não há planilha):
     EE_PROJECT=... python src/mapbiomas/ee_estatisticas.py 47 [--forcar]
+    EE_PROJECT=... python src/mapbiomas/ee_estatisticas.py 47 --ufs SP   # teste rápido, só alguns estados
+
+O Brasil inteiro (33 lotes) leva uns 30 min numa conta não comercial do Earth Engine, que roda
+~3 tarefas por vez; é custo único por classe, depois vale o cache. Um estado leva ~1-2 min.
 """
 import argparse
 import hashlib
@@ -175,21 +179,30 @@ def _le_asset(ee, asset_id):
     return linhas
 
 
-def calcula(classe, asset=None, forcar=False):
-    """DataFrame (Codigo, Nome, Estado, <ano>...) com hectares da classe por município, para todos os anos do asset."""
+def calcula(classe, asset=None, forcar=False, ufs=None):
+    """DataFrame (Codigo, Nome, Estado, <ano>...) com hectares da classe por município, para todos os anos do asset.
+
+    ufs: lista de siglas para calcular só esses estados (teste rápido); o padrão é o Brasil inteiro,
+    que é o que o estágio 01 usa."""
     asset = asset or os.environ.get("MAPBIOMAS_EE_ASSET", ASSET_PADRAO)
     ano_malha = _ano_malha()
-    cache = PASTA_CACHE / f"classe_{classe}_col11_malha{ano_malha}.csv"
+    ufs = sorted(u.upper() for u in ufs) if ufs else None
+    sufixo = f"_{'-'.join(ufs)}" if ufs else ""
+    cache = PASTA_CACHE / f"classe_{classe}_col11_malha{ano_malha}{sufixo}.csv"
     if cache.exists() and not forcar:
         log(f"Usando o cálculo já feito no Earth Engine: {cache}")
         return pd.read_csv(cache, dtype={"Codigo": str}, encoding="utf-8-sig")
 
     ee = inicializa()
     gdf = _municipios()
+    if ufs:
+        gdf = gdf[gdf["Estado"].isin(ufs)]
+        if gdf.empty:
+            raise ValueError(f"Nenhum município nas UFs {ufs}.")
     projeto = _projeto
     imagem, bandas, proj = _imagem_area(ee, asset, classe)
     lotes = _lotes(gdf)
-    assinatura = hashlib.sha1(f"{asset}|{classe}|{ano_malha}|{TOLERANCIA_GRAUS}|{len(lotes)}".encode()).hexdigest()[:8]
+    assinatura = hashlib.sha1(f"{asset}|{classe}|{ano_malha}|{TOLERANCIA_GRAUS}|{ufs}|{len(lotes)}".encode()).hexdigest()[:8]
     log(f"Earth Engine: classe {classe}, {len(bandas)} anos, {len(gdf)} municípios em {len(lotes)} lote(s), projeto {projeto}")
 
     def ids(i):
@@ -207,7 +220,9 @@ def calcula(classe, asset=None, forcar=False):
         ])
         somas = imagem.reduceRegions(collection=fc, reducer=ee.Reducer.sum().unweighted(), crs=proj["crs"],
                                      crsTransform=proj["transform"], tileScale=4)
-        somas = somas.map(lambda f: ee.Feature(None, f.toDictionary()))
+        # tira o polígono do resultado (só os números importam); a exportação para asset não aceita
+        # geometria nula, então fica um ponto fixo, que não pesa
+        somas = somas.map(lambda f: ee.Feature(ee.Geometry.Point([0, 0]), f.toDictionary()))
         tarefa = ee.batch.Export.table.toAsset(collection=somas, description=nome, assetId=asset_id)
         tarefa.start()
         enviadas[i] = tarefa.id
@@ -265,7 +280,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Área de uma classe do MapBiomas por município, no Earth Engine.")
     parser.add_argument("classe", type=int, help="código da classe do MapBiomas (ex.: 47 = Citrus)")
     parser.add_argument("--forcar", action="store_true", help="recalcula mesmo com cache")
+    parser.add_argument("--ufs", help="só estas UFs, separadas por vírgula (ex.: SP,MG), para um teste rápido")
     args = parser.parse_args()
-    resultado = calcula(args.classe, forcar=args.forcar)
+    resultado = calcula(args.classe, forcar=args.forcar, ufs=args.ufs.split(",") if args.ufs else None)
     ultimo = resultado.columns[-1]
     print(f"{len(resultado)} municípios; área da classe em {ultimo}: {resultado[ultimo].sum():,.0f} ha")

@@ -114,13 +114,15 @@ Cloud com o Earth Engine habilitado:
 
 ```bash
 earthengine authenticate                           # uma vez, no seu computador
-export EE_PROJECT=seu-projeto-do-google-cloud      # PowerShell: $env:EE_PROJECT = "..."
+export EE_PROJECT=id-do-projeto                    # o ID (ex.: meu-projeto-123), não o número; PowerShell: $env:EE_PROJECT = "..."
 python executar_pipeline.py laranja --so-mapbiomas
 ```
 
 O cálculo roda em lote no Earth Engine (uma tarefa por lote de municípios,
-gravada em assets temporários do seu projeto, que são apagados no fim) e leva
-de minutos a algumas horas, conforme a fila do Earth Engine. O resultado fica
+gravada em assets temporários do seu projeto, que são apagados no fim). O Brasil
+inteiro leva uns 30 minutos numa conta não comercial, que roda cerca de 3 tarefas
+por vez; é custo único por classe. Para um teste rápido, limite a alguns estados:
+`python src/mapbiomas/ee_estatisticas.py 47 --ufs SP` (1 a 2 minutos). O resultado fica
 em cache em `data/mapbiomas/brutos/ee/`; se o processo cair, rodar de novo
 reaproveita os lotes prontos. Se a planilha oficial de estatísticas estiver em
 `data/mapbiomas/brutos/MAPBIOMAS_BRAZIL-COL.11-BIOME_STATE_MUNICIPALITY.xlsx`,

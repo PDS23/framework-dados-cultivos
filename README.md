@@ -112,14 +112,16 @@ with Earth Engine enabled:
 
 ```bash
 earthengine authenticate                           # once, on your machine
-export EE_PROJECT=your-google-cloud-project        # PowerShell: $env:EE_PROJECT = "..."
+export EE_PROJECT=project-id                       # the ID (e.g. my-project-123), not the number; PowerShell: $env:EE_PROJECT = "..."
 python executar_pipeline.py laranja --so-mapbiomas
 ```
 
 The computation runs as Earth Engine batch tasks (one per batch of
 municipalities, written to temporary assets in your project and deleted at the
-end) and takes minutes to a few hours depending on the Earth Engine queue. The
-result is cached in `data/mapbiomas/brutos/ee/`; if the process dies, running
+end). All of Brazil takes about 30 minutes on a non-commercial account, which
+runs about 3 tasks at a time; it is a one-off cost per class. For a quick test,
+limit it to a few states: `python src/mapbiomas/ee_estatisticas.py 47 --ufs SP`
+(1 to 2 minutes). The result is cached in `data/mapbiomas/brutos/ee/`; if the process dies, running
 again reuses the finished batches. If the official statistics spreadsheet is at
 `data/mapbiomas/brutos/MAPBIOMAS_BRAZIL-COL.11-BIOME_STATE_MUNICIPALITY.xlsx`,
 it is used instead of Earth Engine. Figures may differ slightly from it (newer
