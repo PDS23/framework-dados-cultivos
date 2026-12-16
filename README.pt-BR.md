@@ -27,7 +27,7 @@ cultura são algumas linhas em `config/culturas.yaml`.
 
 ```
 API do SIDRA ──► PostGIS (tabular.*) ──► export CSV ──► mapas e relatórios de faixas
-xlsx do MapBiomas (manual, por enquanto) ──► CSV ──► mapas e relatórios de faixas
+MapBiomas no Earth Engine ──► CSV ──► mapas e relatórios de faixas
 ```
 
 Tudo cai num banco PostGIS com um padrão único (`db/schema.sql`): `dim` (fontes,
@@ -106,10 +106,29 @@ se o IBGE publicar uma malha mais nova; `--ano-malha 2025` fixa o ano, e
 mão em `data/geo/` é usada como está. A automação veio do
 [datawarehouse_dados_brasil_geo](https://github.com/PDS23/datawarehouse_dados_brasil_geo).
 
-Os estágios do MapBiomas ainda precisam da planilha de estatísticas municipais em
-`data/mapbiomas/brutos/MAPBIOMAS_BRAZIL-COL.11-BIOME_STATE_MUNICIPALITY.xlsx`
-(de [brasil.mapbiomas.org/downloads/estatisticas](https://brasil.mapbiomas.org/downloads/estatisticas/));
-automatizar isso é o próximo passo. A conexão vem de `PGPASSWORD` (obrigatória)
+Os estágios do MapBiomas também dispensam download: a área da classe por
+município e por ano é calculada no **Google Earth Engine**, a partir da
+cobertura da Coleção 11 (asset público do MapBiomas) e da malha do IBGE acima
+(`src/mapbiomas/ee_estatisticas.py`). Precisa, uma vez, de um projeto do Google
+Cloud com o Earth Engine habilitado:
+
+```bash
+earthengine authenticate                           # uma vez, no seu computador
+export EE_PROJECT=seu-projeto-do-google-cloud      # PowerShell: $env:EE_PROJECT = "..."
+python executar_pipeline.py laranja --so-mapbiomas
+```
+
+O cálculo roda em lote no Earth Engine (uma tarefa por lote de municípios,
+gravada em assets temporários do seu projeto, que são apagados no fim) e leva
+de minutos a algumas horas, conforme a fila do Earth Engine. O resultado fica
+em cache em `data/mapbiomas/brutos/ee/`; se o processo cair, rodar de novo
+reaproveita os lotes prontos. Se a planilha oficial de estatísticas estiver em
+`data/mapbiomas/brutos/MAPBIOMAS_BRAZIL-COL.11-BIOME_STATE_MUNICIPALITY.xlsx`,
+ela é usada no lugar do Earth Engine. Os números podem diferir um pouco dela
+(malha municipal mais recente, cada pixel atribuído ao município do seu
+centro); a tendência por município é a mesma.
+
+A conexão vem de `PGPASSWORD` (obrigatória)
 e, opcionalmente, `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`. Se a porta 5432
 estiver ocupada, use `PG_HOST_PORT` no `docker compose` e `PGPORT` nos scripts.
 

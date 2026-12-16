@@ -37,11 +37,12 @@ foram validados para citros.
    aproximação da classe agregada, não da cultura isolada.
 3. Anote o código numérico da classe (ex.: 39 para soja, 46 para café, 20
    para cana, 47 para citros).
-4. O arquivo bruto do MapBiomas (`MAPBIOMAS_BRAZIL-COL.11-BIOME_STATE_MUNICIPALITY.xlsx`,
-   baixado em [brasil.mapbiomas.org/downloads/estatisticas](https://brasil.mapbiomas.org/downloads/estatisticas/)) já
-   cobre **todas** as classes — o mesmo arquivo bruto serve para qualquer
-   cultura, não precisa baixar de novo por cultura. Salve-o em
-   `data/mapbiomas/brutos/`.
+4. Nada para baixar: o estágio 01 calcula a área da classe por município no
+   Google Earth Engine (precisa de `EE_PROJECT` e de `earthengine authenticate`
+   uma vez; ver o README), com cache por classe em `data/mapbiomas/brutos/ee/`.
+   Se você tiver a planilha oficial de estatísticas
+   (`MAPBIOMAS_BRAZIL-COL.11-BIOME_STATE_MUNICIPALITY.xlsx`, cobre todas as
+   classes), ponha-a em `data/mapbiomas/brutos/` e o estágio 01 a usa no lugar.
 
 ## 3. Cadastre a cultura em `config/culturas.yaml`
 
@@ -80,7 +81,7 @@ python src/ibge/04_mapa_evolucao_historica.py soja
 python src/ibge/05_mapa_divergencia_regional.py soja
 python src/ibge/06_relatorio_faixas.py soja
 
-python src/mapbiomas/01_extrair_classe.py soja     # precisa da planilha do MapBiomas em data/mapbiomas/brutos/
+python src/mapbiomas/01_extrair_classe.py soja     # Earth Engine (EE_PROJECT), ou a planilha se existir
 python src/mapbiomas/02_gerar_geojson.py soja
 python src/mapbiomas/03_mapa_evolucao_historica.py soja
 python src/mapbiomas/04_mapa_divergencia.py soja

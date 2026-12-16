@@ -25,7 +25,7 @@ other crops are a few lines in `config/culturas.yaml`.
 
 ```
 SIDRA API ──► PostGIS (tabular.*) ──► CSV export ──► maps & range reports
-MapBiomas xlsx (manual, for now) ──► CSV ──► maps & range reports
+MapBiomas on Earth Engine ──► CSV ──► maps & range reports
 ```
 
 Everything lands in a PostGIS database whose layout follows one convention
@@ -104,10 +104,29 @@ when IBGE publishes a newer mesh; `--ano-malha 2025` pins the year, and
 mesh you put in `data/geo/` by hand is used as is. The automation comes from
 [datawarehouse_dados_brasil_geo](https://github.com/PDS23/datawarehouse_dados_brasil_geo).
 
-The MapBiomas stages still need the municipal statistics spreadsheet at
-`data/mapbiomas/brutos/MAPBIOMAS_BRAZIL-COL.11-BIOME_STATE_MUNICIPALITY.xlsx`
-(from [brasil.mapbiomas.org/downloads/estatisticas](https://brasil.mapbiomas.org/downloads/estatisticas/));
-automating it is next. Connection settings come from `PGPASSWORD` (required)
+The MapBiomas stages need no download either: the class area per municipality
+and year is computed on **Google Earth Engine**, from the Collection 11
+land-cover (MapBiomas' public asset) and the IBGE mesh above
+(`src/mapbiomas/ee_estatisticas.py`). It needs, once, a Google Cloud project
+with Earth Engine enabled:
+
+```bash
+earthengine authenticate                           # once, on your machine
+export EE_PROJECT=your-google-cloud-project        # PowerShell: $env:EE_PROJECT = "..."
+python executar_pipeline.py laranja --so-mapbiomas
+```
+
+The computation runs as Earth Engine batch tasks (one per batch of
+municipalities, written to temporary assets in your project and deleted at the
+end) and takes minutes to a few hours depending on the Earth Engine queue. The
+result is cached in `data/mapbiomas/brutos/ee/`; if the process dies, running
+again reuses the finished batches. If the official statistics spreadsheet is at
+`data/mapbiomas/brutos/MAPBIOMAS_BRAZIL-COL.11-BIOME_STATE_MUNICIPALITY.xlsx`,
+it is used instead of Earth Engine. Figures may differ slightly from it (newer
+municipal mesh, each pixel assigned to the municipality containing its
+centre); the per-municipality trend is the same.
+
+Connection settings come from `PGPASSWORD` (required)
 and optionally `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`. If port 5432 is
 taken, set `PG_HOST_PORT` for `docker compose` and `PGPORT` for the scripts.
 
