@@ -4,16 +4,17 @@ Popula as tabelas de dim (fontes, estados, municipios, cultura). Idempotente:
 pode rodar de novo para atualizar nomes/geometrias sem duplicar.
 
 Dois modos:
-  - padrão: com geometria. Baixe do IBGE (Geociências > Malhas territoriais) e coloque em data/geo/:
+  - padrão: com geometria. As malhas de municípios e UFs do ano mais recente são baixadas
+    sozinhas do IBGE (geoftp) para data/geo/ na primeira vez (src/comum/malhas_ibge.py, ~250 MB):
       malha_municipios_brasil.shp   malha municipal (colunas CD_MUN, NM_MUN, AREA_KM2)
-      BR_UF_2025.shp                malha de UFs (colunas CD_UF, NM_UF, SIGLA_UF, NM_REGIAO)
-    Geometria gravada em SIRGAS 2000 (EPSG:4674), na resolução original da malha.
+      malha_ufs_brasil.shp          malha de UFs (colunas CD_UF, NM_UF, SIGLA_UF, NM_REGIAO)
+    --ano-malha fixa o ano. Geometria gravada em SIRGAS 2000 (EPSG:4674), na resolução original da malha.
   - --sem-geometria: nada para baixar. Códigos e nomes vêm da API do SIDRA
     e a coluna geom fica vazia. Basta para coletar PAM e LSPA; rode o modo padrão depois
     (atualiza as mesmas linhas) quando precisar de mapas ou consultas espaciais.
 
 Uso:
-    PGPASSWORD=... python db/01_popular_dimensoes.py [--sem-geometria]
+    PGPASSWORD=... python db/01_popular_dimensoes.py [--sem-geometria | --ano-malha 2025]
 """
 import argparse
 import os
@@ -25,16 +26,16 @@ from sqlalchemy import text
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src", "comum"))
 import db  # noqa: E402
+import malhas_ibge  # noqa: E402
 import sidra_api  # noqa: E402
-from config import DATA  # noqa: E402
 
-MALHA_MUNICIPIOS = DATA / "geo" / "malha_municipios_brasil.shp"
-MALHA_UF = DATA / "geo" / "BR_UF_2025.shp"
+MALHA_MUNICIPIOS = malhas_ibge.MALHA_MUNICIPIOS
+MALHA_UF = malhas_ibge.MALHA_UFS
 
 
 def le_malha(caminho):
     if not caminho.exists():
-        raise FileNotFoundError(f"{caminho} não encontrado — baixe a malha do IBGE e coloque nesse caminho (ver docstring).")
+        raise FileNotFoundError(f"{caminho} não encontrado — rode python src/comum/malhas_ibge.py (ver docstring).")
     gdf = gpd.read_file(caminho).to_crs(epsg=4674)
     gdf["geometry"] = gdf["geometry"].apply(lambda g: MultiPolygon([g]) if g.geom_type == "Polygon" else g)
     return gdf.rename_geometry("geom")
@@ -124,7 +125,10 @@ def popula_territorios_api(eng, id_fonte):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--sem-geometria", action="store_true", help="carrega só códigos e nomes pela API do IBGE (nada para baixar)")
+    parser.add_argument("--ano-malha", type=int, help="ano da malha do IBGE (padrão: o mais recente publicado)")
     args = parser.parse_args()
+    if args.sem_geometria and args.ano_malha:
+        parser.error("--ano-malha não combina com --sem-geometria")
 
     eng = db.engine()
     popula_fontes(eng)
@@ -133,6 +137,7 @@ if __name__ == "__main__":
     if args.sem_geometria:
         popula_territorios_api(eng, ibge)
     else:
+        malhas_ibge.garante_malhas(args.ano_malha)
         popula_estados(eng, ibge)
         popula_municipios(eng, ibge)
     popula_cultura(eng, ibge, mapbiomas)

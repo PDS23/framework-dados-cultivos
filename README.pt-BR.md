@@ -92,12 +92,19 @@ vem de `config/culturas.yaml`.
 Para mapas, relatórios e consultas espaciais é preciso também a geometria:
 
 ```bash
-# 3. Malhas do IBGE extraídas em data/geo/ (Geociências > Malhas territoriais):
-#      malha_municipios_brasil.shp   (municípios)    BR_UF_2025.shp   (UFs)
-python db/01_popular_dimensoes.py                  # o mesmo comando, sem a flag: adiciona a geometria
+# 3. Geometria - também sem download manual
+python db/01_popular_dimensoes.py                  # o mesmo comando, sem a flag: baixa as malhas do IBGE e adiciona a geometria
 python executar_pipeline.py laranja --so-ibge      # SIDRA -> PostGIS -> mapas/relatórios
 python executar_pipeline.py laranja                # idem, mais o MapBiomas
 ```
+
+Na primeira vez, o passo 3 baixa do geoftp do IBGE as malhas de municípios e
+UFs do ano mais recente (~250 MB, em `data/geo/brutos/`, com manifesto de URL,
+data e SHA-256) e as extrai em `data/geo/`. Das outras vezes, só baixa de novo
+se o IBGE publicar uma malha mais nova; `--ano-malha 2025` fixa o ano, e
+`python src/comum/malhas_ibge.py` baixa sem tocar no banco. Uma malha posta à
+mão em `data/geo/` é usada como está. A automação veio do
+[datawarehouse_dados_brasil_geo](https://github.com/PDS23/datawarehouse_dados_brasil_geo).
 
 Os estágios do MapBiomas ainda precisam da planilha de estatísticas municipais em
 `data/mapbiomas/brutos/MAPBIOMAS_BRAZIL-COL.11-BIOME_STATE_MUNICIPALITY.xlsx`

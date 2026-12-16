@@ -90,12 +90,19 @@ crop comes from `config/culturas.yaml`.
 For maps, reports and spatial queries you also need geometry:
 
 ```bash
-# 3. IBGE meshes extracted into data/geo/ (Geociências > Malhas territoriais):
-#      malha_municipios_brasil.shp   (municipalities)    BR_UF_2025.shp   (states)
-python db/01_popular_dimensoes.py                  # same command, no flag: adds the geometry
+# 3. Geometry - no manual download either
+python db/01_popular_dimensoes.py                  # same command, no flag: downloads the IBGE meshes and adds the geometry
 python executar_pipeline.py laranja --so-ibge      # SIDRA -> PostGIS -> maps/reports
 python executar_pipeline.py laranja                # same, plus MapBiomas
 ```
+
+The first time, step 3 downloads the latest municipal and state meshes from
+IBGE's geoftp (~250 MB, kept in `data/geo/brutos/` with a manifest of URL, date
+and SHA-256) and extracts them into `data/geo/`. Later runs only download again
+when IBGE publishes a newer mesh; `--ano-malha 2025` pins the year, and
+`python src/comum/malhas_ibge.py` downloads without touching the database. A
+mesh you put in `data/geo/` by hand is used as is. The automation comes from
+[datawarehouse_dados_brasil_geo](https://github.com/PDS23/datawarehouse_dados_brasil_geo).
 
 The MapBiomas stages still need the municipal statistics spreadsheet at
 `data/mapbiomas/brutos/MAPBIOMAS_BRAZIL-COL.11-BIOME_STATE_MUNICIPALITY.xlsx`
